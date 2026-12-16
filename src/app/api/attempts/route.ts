@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { and, count, eq, gte } from 'drizzle-orm';
+import { and, asc, count, eq, gte } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { db } from '../../../db';
 import {
@@ -7,31 +6,31 @@ import {
   agents,
   approvals,
   permissions,
+  policies,
   sessions,
   toolActions,
   tools,
 } from '../../../db/schema';
 import { decide } from '../../../engine/decide';
-import type { Decision } from '../../../engine/types';
+import type {
+  CompiledPolicyRule,
+  Decision,
+  PolicyDecisionInput,
+} from '../../../engine/types';
+import {
+  extractBearerToken,
+  isPlainObject,
+  isValidUuid,
+  sha256Hex,
+} from '../../../lib/api-utils';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class SessionNotFoundError extends Error {
   constructor() {
     super('sessionId not found for this agent');
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function statusForDecision(decision: Decision): number {
@@ -43,6 +42,37 @@ function statusForDecision(decision: Decision): number {
     case 'DENY':
       return 403;
   }
+}
+
+function isMatchingCompiledRule(
+  rawRule: unknown,
+  agentName: string,
+  tool: string,
+  action: string,
+): rawRule is CompiledPolicyRule {
+  if (!isPlainObject(rawRule)) {
+    return false;
+  }
+  if (rawRule.effect !== 'deny' && rawRule.effect !== 'require_approval') {
+    return false;
+  }
+  if (rawRule.agent !== '*' && rawRule.agent !== agentName) {
+    return false;
+  }
+  if (rawRule.tool !== tool) {
+    return false;
+  }
+  if (rawRule.action !== '*' && rawRule.action !== action) {
+    return false;
+  }
+  if (
+    rawRule.amountOver !== undefined &&
+    (typeof rawRule.amountOver !== 'number' ||
+      !Number.isFinite(rawRule.amountOver))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export async function POST(request: Request) {
@@ -115,9 +145,7 @@ export async function POST(request: Request) {
       : 'API session';
 
   // 2. Authenticate via Authorization: Bearer <key> (SHA-256 lookup, no audit row on 401).
-  const authHeader = request.headers.get('authorization');
-  const bearerMatch = authHeader?.match(/^Bearer\s+(.+)$/i);
-  const apiKey = bearerMatch?.[1]?.trim();
+  const apiKey = extractBearerToken(request);
 
   if (!apiKey) {
     const unauthenticatedResult = decide({
@@ -133,10 +161,11 @@ export async function POST(request: Request) {
     return NextResponse.json(unauthenticatedResult, { status: 401 });
   }
 
-  const apiKeyHash = createHash('sha256').update(apiKey).digest('hex');
+  const apiKeyHash = sha256Hex(apiKey);
   const [agentRow] = await db
     .select({
       id: agents.id,
+      name: agents.name,
       status: agents.status,
       credentialExpiresAt: agents.credentialExpiresAt,
     })
@@ -158,12 +187,23 @@ export async function POST(request: Request) {
     return NextResponse.json(unauthenticatedResult, { status: 401 });
   }
 
-  // 3. Load tool, tool_actions row, and agent permission row.
-  const [toolRow] = await db
-    .select({ id: tools.id })
-    .from(tools)
-    .where(eq(tools.name, tool))
-    .limit(1);
+  // 3. Load tool, tool_actions row, agent permission row, and enabled matching policies.
+  const [[toolRow], enabledPolicies] = await Promise.all([
+    db
+      .select({ id: tools.id })
+      .from(tools)
+      .where(eq(tools.name, tool))
+      .limit(1),
+    db
+      .select({
+        id: policies.id,
+        sourceText: policies.sourceText,
+        compiledRule: policies.compiledRule,
+      })
+      .from(policies)
+      .where(eq(policies.enabled, true))
+      .orderBy(asc(policies.createdAt), asc(policies.id)),
+  ]);
 
   let actionInfo: { isDestructive: boolean } | null = null;
   let permission: {
@@ -208,6 +248,18 @@ export async function POST(request: Request) {
       : null;
   }
 
+  const matchingPolicies: PolicyDecisionInput[] = [];
+  for (const row of enabledPolicies) {
+    if (isMatchingCompiledRule(row.compiledRule, agentRow.name, tool, action)) {
+      matchingPolicies.push({
+        id: row.id,
+        effect: row.compiledRule.effect,
+        amountOver: row.compiledRule.amountOver,
+        sourceText: row.sourceText,
+      });
+    }
+  }
+
   // 4. Count ALLOW attempts since 00:00 UTC today only for max_per_day limits.
   const now = new Date();
   let usedToday = 0;
@@ -244,7 +296,10 @@ export async function POST(request: Request) {
     params,
     usedToday,
     now,
+    policies: matchingPolicies,
   });
+
+  const matchedPolicyId = result.matchedPolicyId ?? null;
 
   // 6. Persist session (if needed), append-only action_attempts row, and pending approval if HOLD.
   try {
@@ -252,7 +307,7 @@ export async function POST(request: Request) {
       let resolvedSessionId: string;
 
       if (requestedSessionId !== undefined) {
-        if (!UUID_REGEX.test(requestedSessionId)) {
+        if (!isValidUuid(requestedSessionId)) {
           throw new SessionNotFoundError();
         }
         const [existingSession] = await tx
@@ -292,6 +347,7 @@ export async function POST(request: Request) {
           decision: result.decision,
           reasonCode: result.reasonCode,
           explanation: result.explanation,
+          matchedPolicyId,
         })
         .returning({ id: actionAttempts.id });
 
@@ -320,6 +376,7 @@ export async function POST(request: Request) {
         decision: result.decision,
         reasonCode: result.reasonCode,
         explanation: result.explanation,
+        matchedPolicyId,
         attemptId: persisted.attemptId,
         sessionId: persisted.sessionId,
         approvalId: persisted.approvalId,

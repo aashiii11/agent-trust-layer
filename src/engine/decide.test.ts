@@ -249,4 +249,162 @@ describe('decide()', () => {
     expect(result.decision).toBe('DENY');
     expect(result.reasonCode).toBe('AGENT_DISABLED');
   });
+
+  describe('policy evaluation', () => {
+    it('denies with POLICY_DENY when a deny policy matches even if the agent has a valid permission', () => {
+      const result = decide(
+        makeInput({
+          tool: 'sms',
+          action: 'send',
+          permission: { limitType: 'max_per_day', limitValue: 50 },
+          usedToday: 0,
+          policies: [
+            {
+              id: 'pol-deny-sms',
+              effect: 'deny',
+              sourceText: 'Block marketing-bot sms.send',
+            },
+          ],
+        }),
+      );
+      expect(result.decision).toBe('DENY');
+      expect(result.reasonCode).toBe('POLICY_DENY');
+      expect(result.matchedPolicyId).toBe('pol-deny-sms');
+      expect(result.explanation).toContain('sms.send');
+      expect(result.explanation).toContain('"Block marketing-bot sms.send"');
+    });
+
+    it('does not match an amountOver policy when amount equals the threshold', () => {
+      const result = decide(
+        makeInput({
+          tool: 'invoices',
+          action: 'create',
+          actionInfo: { isDestructive: false },
+          permission: { limitType: 'none', limitValue: null },
+          params: { amount: 2000 },
+          policies: [
+            {
+              id: 'pol-over-2000',
+              effect: 'deny',
+              amountOver: 2000,
+              sourceText: 'Deny any agent invoices.create over 2000',
+            },
+          ],
+        }),
+      );
+      expect(result.decision).toBe('ALLOW');
+      expect(result.reasonCode).toBe('ALLOWED');
+      expect(result.matchedPolicyId).toBeUndefined();
+    });
+
+    it('denies when amount exceeds a deny policy amountOver threshold', () => {
+      const result = decide(
+        makeInput({
+          tool: 'payments',
+          action: 'refund',
+          actionInfo: { isDestructive: true },
+          permission: { limitType: 'max_amount', limitValue: 5000 },
+          params: { amount: 2500 },
+          policies: [
+            {
+              id: 'pol-refund-2000',
+              effect: 'deny',
+              amountOver: 2000,
+              sourceText: 'Deny any agent payments.refund over 2000',
+            },
+          ],
+        }),
+      );
+      expect(result.decision).toBe('DENY');
+      expect(result.reasonCode).toBe('POLICY_DENY');
+      expect(result.matchedPolicyId).toBe('pol-refund-2000');
+      expect(result.explanation).toContain('2500');
+      expect(result.explanation).toContain('2000');
+    });
+
+    it('does not match an amountOver policy when params.amount is missing', () => {
+      const result = decide(
+        makeInput({
+          tool: 'tickets',
+          action: 'read',
+          actionInfo: { isDestructive: false },
+          permission: { limitType: 'none', limitValue: null },
+          params: {},
+          policies: [
+            {
+              id: 'pol-over-100',
+              effect: 'deny',
+              amountOver: 100,
+            },
+          ],
+        }),
+      );
+      expect(result.decision).toBe('ALLOW');
+      expect(result.reasonCode).toBe('ALLOWED');
+      expect(result.matchedPolicyId).toBeUndefined();
+    });
+
+    it('holds a plain safe action with POLICY_REQUIRES_APPROVAL when require_approval policy matches', () => {
+      const result = decide(
+        makeInput({
+          tool: 'invoices',
+          action: 'create',
+          actionInfo: { isDestructive: false },
+          permission: { limitType: 'none', limitValue: null },
+          params: { amount: 15000 },
+          policies: [
+            {
+              id: 'pol-hold-invoices',
+              effect: 'require_approval',
+              amountOver: 10000,
+              sourceText: 'Hold finance-bot invoices.create above 10000',
+            },
+          ],
+        }),
+      );
+      expect(result.decision).toBe('HOLD');
+      expect(result.reasonCode).toBe('POLICY_REQUIRES_APPROVAL');
+      expect(result.matchedPolicyId).toBe('pol-hold-invoices');
+      expect(result.explanation).toContain('invoices.create');
+      expect(result.explanation).toContain('15000');
+      expect(result.explanation).toContain(
+        '"Hold finance-bot invoices.create above 10000"',
+      );
+    });
+
+    it('ensures deny policy always beats require_approval policy regardless of order', () => {
+      const result = decide(
+        makeInput({
+          tool: 'email',
+          action: 'send',
+          actionInfo: { isDestructive: false },
+          permission: { limitType: 'max_per_day', limitValue: 50 },
+          usedToday: 0,
+          policies: [
+            {
+              id: 'pol-hold-first',
+              effect: 'require_approval',
+              sourceText: 'Hold marketing-bot email.send',
+            },
+            {
+              id: 'pol-deny-second',
+              effect: 'deny',
+              sourceText: 'Block marketing-bot email.send',
+            },
+          ],
+        }),
+      );
+      expect(result.decision).toBe('DENY');
+      expect(result.reasonCode).toBe('POLICY_DENY');
+      expect(result.matchedPolicyId).toBe('pol-deny-second');
+    });
+
+    it('preserves normal behavior when policies array is empty or omitted', () => {
+      const withoutPolicies = decide(makeInput());
+      const withEmptyPolicies = decide(makeInput({ policies: [] }));
+      expect(withEmptyPolicies).toEqual(withoutPolicies);
+      expect(withEmptyPolicies.decision).toBe('ALLOW');
+      expect(withEmptyPolicies.matchedPolicyId).toBeUndefined();
+    });
+  });
 });

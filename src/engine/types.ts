@@ -9,6 +9,8 @@ export type ReasonCode =
   | 'AMOUNT_MISSING'
   | 'LIMIT_EXCEEDED_AMOUNT'
   | 'LIMIT_EXCEEDED_DAILY'
+  | 'POLICY_DENY'
+  | 'POLICY_REQUIRES_APPROVAL'
   | 'DESTRUCTIVE_NEEDS_APPROVAL'
   | 'ALLOWED';
 
@@ -16,10 +18,31 @@ export interface DecisionResult {
   decision: Decision;
   reasonCode: ReasonCode;
   explanation: string;
+  matchedPolicyId?: string;
 }
 
 export type AgentStatus = 'active' | 'disabled';
 export type LimitType = 'none' | 'max_amount' | 'max_per_day';
+export type CompiledPolicyEffect = 'deny' | 'require_approval';
+
+export interface CompiledPolicyRule {
+  effect: CompiledPolicyEffect;
+  agent: string | '*';
+  tool: string;
+  action: string | '*';
+  amountOver?: number;
+}
+
+export type CompilePolicyResult =
+  | { ok: true; rule: CompiledPolicyRule }
+  | { ok: false; error: string };
+
+export interface PolicyDecisionInput {
+  id: string;
+  effect: CompiledPolicyEffect;
+  amountOver?: number;
+  sourceText?: string;
+}
 
 export interface DecideInput {
   agent: {
@@ -41,4 +64,5 @@ export interface DecideInput {
   };
   usedToday: number;
   now: Date;
+  policies?: PolicyDecisionInput[];
 }

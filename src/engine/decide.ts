@@ -1,8 +1,47 @@
-import type { DecideInput, DecisionResult } from './types';
+import type {
+  DecideInput,
+  DecisionResult,
+  PolicyDecisionInput,
+} from './types';
+
+function policyMatchesAmount(
+  policy: PolicyDecisionInput,
+  amount: number | undefined,
+): boolean {
+  if (policy.amountOver === undefined) {
+    return true;
+  }
+  return (
+    typeof amount === 'number' &&
+    Number.isFinite(amount) &&
+    amount > policy.amountOver
+  );
+}
+
+function formatPolicyQuote(
+  policy: PolicyDecisionInput,
+  target: string,
+): string {
+  if (policy.sourceText) {
+    return `"${policy.sourceText}"`;
+  }
+  const threshold =
+    policy.amountOver !== undefined ? ` over ${policy.amountOver}` : '';
+  return `"${policy.effect} ${target}${threshold}"`;
+}
 
 export function decide(input: DecideInput): DecisionResult {
-  const { agent, tool, action, actionInfo, permission, params, usedToday, now } =
-    input;
+  const {
+    agent,
+    tool,
+    action,
+    actionInfo,
+    permission,
+    params,
+    usedToday,
+    now,
+    policies = [],
+  } = input;
   const target = `${tool}.${action}`;
 
   if (agent === null) {
@@ -37,6 +76,23 @@ export function decide(input: DecideInput): DecisionResult {
       decision: 'DENY',
       reasonCode: 'UNKNOWN_ACTION',
       explanation: `Action ${target} was denied because it is not a registered tool action.`,
+    };
+  }
+
+  const matchedDeny = policies.find(
+    (p) => p.effect === 'deny' && policyMatchesAmount(p, params.amount),
+  );
+  if (matchedDeny) {
+    const quote = formatPolicyQuote(matchedDeny, target);
+    const explanation =
+      matchedDeny.amountOver !== undefined
+        ? `Action ${target} with amount ${params.amount} was denied by policy ${quote} (threshold ${matchedDeny.amountOver}).`
+        : `Action ${target} was denied by policy ${quote}.`;
+    return {
+      decision: 'DENY',
+      reasonCode: 'POLICY_DENY',
+      explanation,
+      matchedPolicyId: matchedDeny.id,
     };
   }
 
@@ -84,6 +140,24 @@ export function decide(input: DecideInput): DecisionResult {
       decision: 'DENY',
       reasonCode: 'LIMIT_EXCEEDED_DAILY',
       explanation: `Action ${target} was denied because daily usage of ${usedToday} has reached this agent's limit of ${permission.limitValue}.`,
+    };
+  }
+
+  const matchedHold = policies.find(
+    (p) =>
+      p.effect === 'require_approval' && policyMatchesAmount(p, params.amount),
+  );
+  if (matchedHold) {
+    const quote = formatPolicyQuote(matchedHold, target);
+    const explanation =
+      matchedHold.amountOver !== undefined
+        ? `Action ${target} with amount ${params.amount} was held for approval by policy ${quote} (threshold ${matchedHold.amountOver}).`
+        : `Action ${target} was held for approval by policy ${quote}.`;
+    return {
+      decision: 'HOLD',
+      reasonCode: 'POLICY_REQUIRES_APPROVAL',
+      explanation,
+      matchedPolicyId: matchedHold.id,
     };
   }
 
