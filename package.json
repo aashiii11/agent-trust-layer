@@ -8,6 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx src/db/seed.ts",
+    "reset": "tsx src/db/reset.ts --yes",
+    "demo": "tsx src/db/demo.ts",
+    "demo:fresh": "npm run reset && npm run seed && npm run demo",
     "test": "vitest run"
   },
   "dependencies": {
