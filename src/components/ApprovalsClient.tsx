@@ -179,7 +179,7 @@ export function ApprovalsClient() {
           e.preventDefault();
           void loadApprovals(activeTab, adminToken);
         }}
-        className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-4 sm:flex-row sm:items-end"
+        className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:flex-row sm:items-end"
       >
         <div className="flex-1">
           <label
@@ -265,7 +265,7 @@ export function ApprovalsClient() {
           {items.map((item) => (
             <div
               key={item.id}
-              className="rounded-lg border border-zinc-200 bg-white p-4 space-y-3"
+              className="rounded-xl border border-zinc-200 bg-white p-4 space-y-3 shadow-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">

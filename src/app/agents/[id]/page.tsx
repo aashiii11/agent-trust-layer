@@ -63,7 +63,7 @@ export default async function AgentDetailPage({
           </div>
           <p className="mt-1 text-sm text-zinc-600">{agent.description}</p>
         </div>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600">
+        <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-xs text-zinc-600 shadow-xs">
           <div>
             <span className="font-medium text-zinc-800">Owner:</span>{' '}
             {agent.owner}
@@ -90,7 +90,7 @@ export default async function AgentDetailPage({
         events={events}
       />
 
-      <section className="rounded-lg border border-zinc-200 bg-white">
+      <section className="rounded-xl border border-zinc-200 bg-white shadow-xs">
         <div className="border-b border-zinc-200 px-4 py-3">
           <h2 className="text-base font-semibold text-zinc-900">
             Scoped permissions ({scopedPermissions.length})
@@ -147,7 +147,7 @@ export default async function AgentDetailPage({
         </div>
       </section>
 
-      <section className="rounded-lg border border-zinc-200 bg-white">
+      <section className="rounded-xl border border-zinc-200 bg-white shadow-xs">
         <div className="border-b border-zinc-200 px-4 py-3">
           <h2 className="text-base font-semibold text-zinc-900">
             Recent attempts (last {recentAttempts.length})

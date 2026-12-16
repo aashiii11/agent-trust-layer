@@ -82,7 +82,7 @@ export default async function SessionReplayPage({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-zinc-200 bg-white p-5">
+      <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs">
         <Link
           href="/sessions"
           className="text-xs font-medium text-zinc-500 hover:text-zinc-800 hover:underline"
@@ -144,7 +144,7 @@ export default async function SessionReplayPage({
             return (
               <li
                 key={step.id}
-                className="relative rounded-lg border border-zinc-200 bg-white p-4"
+                className="relative rounded-xl border border-zinc-200 bg-white p-4 shadow-xs"
               >
                 <span
                   aria-hidden="true"

@@ -163,7 +163,7 @@ export function PoliciesClient({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-zinc-200 bg-white p-4">
+      <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs">
         <label
           htmlFor="policy-admin-token"
           className="block text-xs font-medium uppercase tracking-wide text-zinc-600"
@@ -180,7 +180,7 @@ export function PoliciesClient({
         />
       </div>
 
-      <section className="rounded-lg border border-zinc-200 bg-white p-5 space-y-4">
+      <section className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4 shadow-xs">
         <div>
           <h2 className="text-base font-semibold text-zinc-900">
             Policy templates
@@ -228,7 +228,7 @@ export function PoliciesClient({
         </div>
       </section>
 
-      <div className="rounded-lg border border-zinc-200 bg-white p-5 space-y-4">
+      <div className="rounded-xl border border-zinc-200 bg-white p-5 space-y-4 shadow-xs">
         <div>
           <h2 className="text-base font-semibold text-zinc-900">
             Create policy
@@ -308,7 +308,7 @@ export function PoliciesClient({
         )}
       </div>
 
-      <div className="rounded-lg border border-zinc-200 bg-white">
+      <div className="rounded-xl border border-zinc-200 bg-white shadow-xs">
         <div className="border-b border-zinc-200 px-4 py-3">
           <h2 className="text-base font-semibold text-zinc-900">
             Policies ({initialPolicies.length})

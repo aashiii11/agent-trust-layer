@@ -15,7 +15,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: 'Agent Trust Layer',
-  description: 'Policy enforcement, audit logging, and approval control plane for AI agents.',
+  description:
+    'Every AI agent action is checked before it happens - denied by default, explained every time.',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     >
       <body className="flex min-h-full flex-col bg-zinc-50 text-zinc-900">
         <TopNav />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
           {children}
         </main>
       </body>

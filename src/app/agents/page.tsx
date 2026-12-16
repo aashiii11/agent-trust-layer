@@ -20,10 +20,10 @@ export default async function AgentsPage() {
         </p>
       </div>
 
-      <div className="rounded-lg border border-zinc-200 bg-white">
+      <div className="rounded-xl border border-zinc-200 bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-zinc-200 text-sm">
-            <thead className="bg-zinc-50 text-left text-xs font-medium uppercase tracking-wider text-zinc-500">
+            <thead className="bg-zinc-50 text-left text-xs font-medium uppercase tracking-wider text-zinc-600">
               <tr>
                 <th className="px-4 py-2.5 whitespace-nowrap">Name</th>
                 <th className="px-4 py-2.5 whitespace-nowrap">Owner</th>
