@@ -1,12 +1,18 @@
 import 'dotenv/config';
 import { db, pool } from './index';
-import { actionAttempts, approvals, policies, sessions } from './schema';
+import {
+  actionAttempts,
+  approvals,
+  credentialEvents,
+  policies,
+  sessions,
+} from './schema';
 
 /**
  * DEV/DEMO RESET ONLY.
  * This is the ONLY file in the repository permitted to delete rows from the
- * append-only `action_attempts` table, and it must NEVER be imported by the
- * Next.js application runtime.
+ * append-only `action_attempts` and `credential_events` tables, and it must
+ * NEVER be imported by the Next.js application runtime.
  */
 async function reset() {
   if (!process.argv.includes('--yes')) {
@@ -18,7 +24,10 @@ async function reset() {
   }
 
   const deleted = await db.transaction(async (tx) => {
-    // Delete in strict foreign-key order: approvals -> action_attempts -> sessions -> policies.
+    // Delete credential_events first, then approvals -> action_attempts -> sessions -> policies.
+    const removedCredentialEvents = await tx
+      .delete(credentialEvents)
+      .returning({ id: credentialEvents.id });
     const removedApprovals = await tx
       .delete(approvals)
       .returning({ id: approvals.id });
@@ -33,6 +42,7 @@ async function reset() {
       .returning({ id: policies.id });
 
     return {
+      credentialEvents: removedCredentialEvents.length,
       approvals: removedApprovals.length,
       actionAttempts: removedAttempts.length,
       sessions: removedSessions.length,

@@ -36,6 +36,11 @@ export const approvalStatusEnum = pgEnum('approval_status', [
   'rejected',
 ]);
 
+export const credentialEventTypeEnum = pgEnum('credential_event_type', [
+  'rotated',
+  'expiry_set',
+]);
+
 export const agents = pgTable('agents', {
   id: uuid('id').defaultRandom().primaryKey(),
   name: text('name').notNull().unique(),
@@ -146,4 +151,24 @@ export const approvals = pgTable('approvals', {
   reviewedBy: text('reviewed_by'),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
   note: text('note'),
+});
+
+/**
+ * Append-only audit log of agent credential rotations and expiry updates.
+ * Never issue UPDATE or DELETE queries against this table (except dev/demo reset).
+ */
+export const credentialEvents = pgTable('credential_events', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  agentId: uuid('agent_id')
+    .notNull()
+    .references(() => agents.id, { onDelete: 'restrict' }),
+  eventType: credentialEventTypeEnum('event_type').notNull(),
+  previousExpiresAt: timestamp('previous_expires_at', {
+    withTimezone: true,
+  }),
+  newExpiresAt: timestamp('new_expires_at', { withTimezone: true }),
+  note: text('note'),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });

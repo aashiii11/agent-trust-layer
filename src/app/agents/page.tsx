@@ -1,34 +1,12 @@
-import { asc, count, eq } from 'drizzle-orm';
 import Link from 'next/link';
-import { StatusBadge } from '../../components/Badges';
-import { db } from '../../db';
-import { agents, permissions } from '../../db/schema';
+import { CredentialStatusBadge, StatusBadge } from '../../components/Badges';
+import { fetchAgentsOverview } from '../../lib/agent-queries';
 import { formatUtcDateTime } from '../../lib/format';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AgentsPage() {
-  const rows = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      owner: agents.owner,
-      description: agents.description,
-      status: agents.status,
-      credentialExpiresAt: agents.credentialExpiresAt,
-      permissionCount: count(permissions.id),
-    })
-    .from(agents)
-    .leftJoin(permissions, eq(permissions.agentId, agents.id))
-    .groupBy(
-      agents.id,
-      agents.name,
-      agents.owner,
-      agents.description,
-      agents.status,
-      agents.credentialExpiresAt,
-    )
-    .orderBy(asc(agents.name));
+  const { rows, nowMs } = await fetchAgentsOverview();
 
   return (
     <div className="space-y-4">
@@ -52,6 +30,9 @@ export default async function AgentsPage() {
                 <th className="px-4 py-2.5">Description</th>
                 <th className="px-4 py-2.5 whitespace-nowrap">Status</th>
                 <th className="px-4 py-2.5 whitespace-nowrap">
+                  Credential status
+                </th>
+                <th className="px-4 py-2.5 whitespace-nowrap">
                   Credential expiry
                 </th>
                 <th className="px-4 py-2.5 whitespace-nowrap text-right">
@@ -63,7 +44,7 @@ export default async function AgentsPage() {
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-6 text-center text-zinc-500"
                   >
                     No agents found.
@@ -88,6 +69,12 @@ export default async function AgentsPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <StatusBadge status={agent.status} />
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <CredentialStatusBadge
+                        expiresAt={agent.credentialExpiresAt}
+                        nowMs={nowMs}
+                      />
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs text-zinc-600">
                       {agent.credentialExpiresAt

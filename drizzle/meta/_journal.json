@@ -15,6 +15,13 @@
       "when": 1797256046367,
       "tag": "0001_public_rattler",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797414495484,
+      "tag": "0002_flawless_angel",
+      "breakpoints": true
     }
   ]
 }

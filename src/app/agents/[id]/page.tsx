@@ -1,16 +1,11 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DecisionBadge, StatusBadge } from '../../../components/Badges';
-import { db } from '../../../db';
 import {
-  actionAttempts,
-  agents,
-  permissions,
-  policies,
-  toolActions,
-  tools,
-} from '../../../db/schema';
+  AgentCredentialsClient,
+  type CredentialEventItem,
+} from '../../../components/AgentCredentialsClient';
+import { DecisionBadge, StatusBadge } from '../../../components/Badges';
+import { fetchAgentDetail } from '../../../lib/agent-queries';
 import { isValidUuid } from '../../../lib/api-utils';
 import { formatCompactParams, formatUtcDateTime } from '../../../lib/format';
 
@@ -26,64 +21,29 @@ export default async function AgentDetailPage({
     notFound();
   }
 
-  const [agent] = await db
-    .select({
-      id: agents.id,
-      name: agents.name,
-      owner: agents.owner,
-      description: agents.description,
-      status: agents.status,
-      credentialExpiresAt: agents.credentialExpiresAt,
-      createdAt: agents.createdAt,
-    })
-    .from(agents)
-    .where(eq(agents.id, id))
-    .limit(1);
-
-  if (!agent) {
+  const data = await fetchAgentDetail(id);
+  if (!data) {
     notFound();
   }
 
-  const [scopedPermissions, recentAttempts] = await Promise.all([
-    db
-      .select({
-        id: permissions.id,
-        toolName: tools.name,
-        action: permissions.action,
-        limitType: permissions.limitType,
-        limitValue: permissions.limitValue,
-        isDestructive: toolActions.isDestructive,
-      })
-      .from(permissions)
-      .innerJoin(tools, eq(permissions.toolId, tools.id))
-      .leftJoin(
-        toolActions,
-        and(
-          eq(toolActions.toolId, permissions.toolId),
-          eq(toolActions.action, permissions.action),
-        ),
-      )
-      .where(eq(permissions.agentId, agent.id))
-      .orderBy(asc(tools.name), asc(permissions.action)),
-    db
-      .select({
-        id: actionAttempts.id,
-        sessionId: actionAttempts.sessionId,
-        tool: actionAttempts.tool,
-        action: actionAttempts.action,
-        params: actionAttempts.params,
-        decision: actionAttempts.decision,
-        reasonCode: actionAttempts.reasonCode,
-        explanation: actionAttempts.explanation,
-        policyText: policies.sourceText,
-        createdAt: actionAttempts.createdAt,
-      })
-      .from(actionAttempts)
-      .leftJoin(policies, eq(actionAttempts.matchedPolicyId, policies.id))
-      .where(eq(actionAttempts.agentId, agent.id))
-      .orderBy(desc(actionAttempts.createdAt))
-      .limit(20),
-  ]);
+  const {
+    agent,
+    scopedPermissions,
+    recentAttempts,
+    rawCredentialEvents,
+    nowMs,
+  } = data;
+
+  const events: CredentialEventItem[] = rawCredentialEvents.map((ev) => ({
+    id: ev.id,
+    eventType: ev.eventType,
+    previousExpiresAt: ev.previousExpiresAt
+      ? ev.previousExpiresAt.toISOString()
+      : null,
+    newExpiresAt: ev.newExpiresAt ? ev.newExpiresAt.toISOString() : null,
+    note: ev.note,
+    createdAt: ev.createdAt.toISOString(),
+  }));
 
   return (
     <div className="space-y-6">
@@ -118,6 +78,17 @@ export default async function AgentDetailPage({
           </div>
         </div>
       </div>
+
+      <AgentCredentialsClient
+        agentId={agent.id}
+        credentialExpiresAt={
+          agent.credentialExpiresAt
+            ? agent.credentialExpiresAt.toISOString()
+            : null
+        }
+        initialNowMs={nowMs}
+        events={events}
+      />
 
       <section className="rounded-lg border border-zinc-200 bg-white">
         <div className="border-b border-zinc-200 px-4 py-3">
