@@ -29,6 +29,46 @@ export function formatTimeOffset(
   return `+${minutes}m ${seconds}s`;
 }
 
+export function formatElapsedDuration(
+  later: Date | string,
+  earlier: Date | string,
+): string {
+  const laterDate = typeof later === 'string' ? new Date(later) : later;
+  const earlierDate = typeof earlier === 'string' ? new Date(earlier) : earlier;
+  const diffMs = Math.max(0, laterDate.getTime() - earlierDate.getTime());
+
+  if (diffMs < 1000) {
+    return `+${diffMs}ms`;
+  }
+  const totalSeconds = Math.round(diffMs / 1000);
+  if (totalSeconds < 60) {
+    return `+${totalSeconds}s`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds > 0 ? `+${minutes}m ${seconds}s` : `+${minutes}m`;
+}
+
+export function formatFinalOutcome(
+  decision: 'ALLOW' | 'DENY' | 'HOLD' | string,
+  approvalStatus: 'pending' | 'approved' | 'rejected' | string | null | undefined,
+  reviewedBy: string | null | undefined,
+): string {
+  if (decision === 'ALLOW') {
+    return 'Allowed';
+  }
+  if (decision === 'DENY') {
+    return 'Denied';
+  }
+  if (approvalStatus === 'approved') {
+    return reviewedBy ? `Approved by ${reviewedBy}` : 'Approved';
+  }
+  if (approvalStatus === 'rejected') {
+    return reviewedBy ? `Rejected by ${reviewedBy}` : 'Rejected';
+  }
+  return 'Waiting for human';
+}
+
 export function formatCompactParams(params: unknown): string {
   if (params === null || params === undefined) {
     return '{}';

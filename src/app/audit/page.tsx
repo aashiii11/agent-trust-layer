@@ -1,9 +1,13 @@
 import { and, asc, desc, eq, ilike } from 'drizzle-orm';
 import Link from 'next/link';
-import { DecisionBadge } from '../../components/Badges';
+import { ApprovalOutcomeBadge, DecisionBadge } from '../../components/Badges';
 import { db } from '../../db';
-import { actionAttempts, agents, policies } from '../../db/schema';
-import { formatCompactParams, formatUtcDateTime } from '../../lib/format';
+import { actionAttempts, agents, approvals, policies } from '../../db/schema';
+import {
+  formatCompactParams,
+  formatFinalOutcome,
+  formatUtcDateTime,
+} from '../../lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +15,7 @@ type AuditSearchParams = Promise<{
   decision?: string | string[];
   agent?: string | string[];
   reason?: string | string[];
+  approval?: string | string[];
 }>;
 
 function firstParam(value: string | string[] | undefined): string {
@@ -29,6 +34,7 @@ export default async function AuditPage({
   const decisionParam = firstParam(sp.decision);
   const agentParam = firstParam(sp.agent);
   const reasonParam = firstParam(sp.reason);
+  const approvalParam = firstParam(sp.approval);
 
   const conditions = [];
   if (
@@ -43,6 +49,13 @@ export default async function AuditPage({
   }
   if (reasonParam !== '') {
     conditions.push(ilike(actionAttempts.reasonCode, `%${reasonParam}%`));
+  }
+  if (
+    approvalParam === 'pending' ||
+    approvalParam === 'approved' ||
+    approvalParam === 'rejected'
+  ) {
+    conditions.push(eq(approvals.status, approvalParam));
   }
 
   const [agentList, rows] = await Promise.all([
@@ -60,11 +73,14 @@ export default async function AuditPage({
         reasonCode: actionAttempts.reasonCode,
         explanation: actionAttempts.explanation,
         matchedPolicyText: policies.sourceText,
+        approvalStatus: approvals.status,
+        reviewedBy: approvals.reviewedBy,
         createdAt: actionAttempts.createdAt,
       })
       .from(actionAttempts)
       .innerJoin(agents, eq(actionAttempts.agentId, agents.id))
       .leftJoin(policies, eq(actionAttempts.matchedPolicyId, policies.id))
+      .leftJoin(approvals, eq(approvals.attemptId, actionAttempts.id))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(actionAttempts.createdAt)),
   ]);
@@ -103,6 +119,26 @@ export default async function AuditPage({
             <option value="ALLOW">ALLOW</option>
             <option value="HOLD">HOLD</option>
             <option value="DENY">DENY</option>
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="approval"
+            className="text-xs font-medium text-zinc-600"
+          >
+            Approval
+          </label>
+          <select
+            id="approval"
+            name="approval"
+            defaultValue={approvalParam}
+            className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900"
+          >
+            <option value="">All</option>
+            <option value="pending">pending</option>
+            <option value="approved">approved</option>
+            <option value="rejected">rejected</option>
           </select>
         </div>
 
@@ -168,6 +204,8 @@ export default async function AuditPage({
                 <th className="px-4 py-2.5 whitespace-nowrap">Tool.Action</th>
                 <th className="px-4 py-2.5 whitespace-nowrap">Params</th>
                 <th className="px-4 py-2.5 whitespace-nowrap">Decision</th>
+                <th className="px-4 py-2.5 whitespace-nowrap">Approval</th>
+                <th className="px-4 py-2.5 whitespace-nowrap">Final outcome</th>
                 <th className="px-4 py-2.5 whitespace-nowrap">Reason code</th>
                 <th className="px-4 py-2.5">Explanation</th>
                 <th className="px-4 py-2.5">Matched policy</th>
@@ -178,7 +216,7 @@ export default async function AuditPage({
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={11}
                     className="px-4 py-6 text-center text-zinc-500"
                   >
                     No matching audit attempts found.
@@ -186,7 +224,10 @@ export default async function AuditPage({
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-zinc-50">
+                  <tr
+                    key={row.id}
+                    className="transition-colors hover:bg-zinc-50"
+                  >
                     <td className="px-4 py-2.5 whitespace-nowrap text-xs text-zinc-500">
                       {formatUtcDateTime(row.createdAt)}
                     </td>
@@ -206,6 +247,19 @@ export default async function AuditPage({
                     </td>
                     <td className="px-4 py-2.5 whitespace-nowrap">
                       <DecisionBadge decision={row.decision} />
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <ApprovalOutcomeBadge
+                        status={row.approvalStatus}
+                        reviewedBy={row.reviewedBy}
+                      />
+                    </td>
+                    <td className="px-4 py-2.5 whitespace-nowrap text-xs font-medium text-zinc-800">
+                      {formatFinalOutcome(
+                        row.decision,
+                        row.approvalStatus,
+                        row.reviewedBy,
+                      )}
                     </td>
                     <td className="px-4 py-2.5 whitespace-nowrap font-mono text-xs text-zinc-700">
                       {row.reasonCode}
